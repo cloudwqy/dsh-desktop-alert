@@ -1,5 +1,5 @@
 /**
- * dsh-message-alert — Host half.
+ * dsh-desktop-alert — Host half.
  *
  * Windows system notifications and a desktop danmaku overlay for a backgrounded
  * DeepSeek Harness: one when a tool needs your approval or the model asks you a
@@ -21,7 +21,7 @@ import { showToast, startWorker, stopWorker, toastWorkerRunning } from './lib/to
 
 export { Config } from './lib/config.js'
 
-export const name = 'message-alert'
+export const name = 'desktop-alert'
 
 /**
  * Register the notification sources.
@@ -59,7 +59,7 @@ export function apply(ctx, rowConfig) {
         stopWorker()
         stopDanmakuWorker()
       }
-    }, 'message-alert: toast worker')
+    }, 'desktop-alert: toast worker')
   }
 
   /** Last emission time per notification kind, for coalescing. */
@@ -331,7 +331,7 @@ export function apply(ctx, rowConfig) {
     })
   }
 
-  const ROUTE = '/dsh-message-alert/api'
+  const ROUTE = '/dsh-desktop-alert/api'
 
   function sendJson(res, status, payload) {
     res.statusCode = status
@@ -439,7 +439,7 @@ export function apply(ctx, rowConfig) {
           sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
         }
       },
-    }), 'message-alert: panel api')
+    }), 'desktop-alert: panel api')
   })
 
   if (startup.announceOnStart) {

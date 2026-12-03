@@ -2,6 +2,7 @@
 
 ## 0.3.0 — first public release
 
+- **改名**：包名与插件 id 从 `dsh-message-alert` 改为 `dsh-desktop-alert`，API 路由与状态目录同步调整。
 - **两种提醒方式**：Windows 系统通知，或盖在桌面上的弹幕（默认）。弹幕可点穿，位置、动效、字号、
   颜色、字体、不透明度、描边都能在侧边栏「提醒」面板里调。
 - **拆包**：`index.js` 只留接线，逻辑进 `lib/`；三段 PowerShell 从字符串数组变成

@@ -1,5 +1,5 @@
 {
-  "name": "dsh-message-alert",
+  "name": "dsh-desktop-alert",
   "version": "0.3.0",
   "type": "module",
   "description": "DSH 挂在后台时的 Windows 桌面提醒：系统通知或全屏弹幕。要你点头、等你回答、一轮跑完、后台任务结束都会叫你。",
@@ -15,10 +15,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wang041115-wq/dsh-message-alert.git"
+    "url": "git+https://github.com/wang041115-wq/dsh-desktop-alert.git"
   },
   "bugs": {
-    "url": "https://github.com/wang041115-wq/dsh-message-alert/issues"
+    "url": "https://github.com/wang041115-wq/dsh-desktop-alert/issues"
   },
   "scripts": {
     "test": "node --test",

@@ -1,4 +1,4 @@
-# Warm toast worker for dsh-message-alert.
+# Warm toast worker for dsh-desktop-alert.
 #
 # Staying alive is the whole point: a fresh powershell.exe plus its first WinRT
 # activation costs 4-6 s, which is far too slow for "someone is waiting on you".

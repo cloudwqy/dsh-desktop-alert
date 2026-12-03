@@ -15,7 +15,7 @@ process.env.DSH_HOME = tempHome
 
 const { apply, name, Config } = await import('../index.js')
 
-const configFile = path.join(tempHome, 'message-alert', 'config.json')
+const configFile = path.join(tempHome, 'desktop-alert', 'config.json')
 
 /** Build the minimal Host context the plugin uses, capturing the web route. */
 function harness() {
@@ -54,7 +54,7 @@ function post(handler, body) {
     const text = JSON.stringify(body)
     const req = {
       method: 'POST',
-      url: '/dsh-message-alert/api',
+      url: '/dsh-desktop-alert/api',
       headers: {},
       async *[Symbol.asyncIterator]() {
         yield Buffer.from(text)
@@ -72,13 +72,13 @@ function post(handler, body) {
 }
 
 test('the module exports what the bundle needs', () => {
-  assert.equal(name, 'message-alert')
+  assert.equal(name, 'desktop-alert')
   assert.ok(Config === undefined || Config !== null)
 })
 
 test('the panel route is registered', () => {
   const route = harness()
-  assert.equal(route.path, '/dsh-message-alert/api')
+  assert.equal(route.path, '/dsh-desktop-alert/api')
 })
 
 test('saving one switch writes only that key and keeps defaults out of the file', async () => {

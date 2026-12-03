@@ -1,4 +1,4 @@
-# dsh-message-alert
+# dsh-desktop-alert
 
 > **English**: a DeepSeek Harness plugin that tells you, from the Windows desktop,
 > when the agent needs your approval, is waiting for an answer, finishes a turn, or
@@ -56,7 +56,7 @@ DSH 挂在后台时，用**Windows 系统通知**或者盖在整个桌面上的*
   其中 `WS_EX_TRANSPARENT` 就是"鼠标穿透"——点击事件直接落到下面的窗口上。
 - 空闲时屏幕上**没有任何窗口**，进程只是空转。
 - 消息通过一个队列目录传进去（宿主写 JSON，弹幕进程每 30 ms 扫一次），比走 stdin 更稳。
-- 诊断日志在 `%USERPROFILE%\.dsh\message-alert\danmaku.log`，脚本本体是同目录的 `danmaku.ps1`。
+- 诊断日志在 `%USERPROFILE%\.dsh\desktop-alert\danmaku.log`，脚本本体是同目录的 `danmaku.ps1`。
 
 #### 为什么不是"一个铺满屏幕的窗口"
 
@@ -115,7 +115,7 @@ npm run check     # node --check 语法
 ```
 
 Windows 上的手工验收：装上 bundle → 面板点「发一条测试通知」→ 看
-`%USERPROFILE%\.dsh\message-alert\toast.log` 里有没有 `shown`。
+`%USERPROFILE%\.dsh\desktop-alert\toast.log` 里有没有 `shown`。
 
 为什么常驻：新起一个 `powershell.exe` 再跑首次 WinRT 激活要 **4–6 秒**，而「有人在等你」这件事
 等不起。所以插件激活时付一次启动代价，之后每条通知只要 **约 20 毫秒**：
@@ -145,17 +145,17 @@ shown          ← 之后每条都在几十毫秒内
 - **发一条测试通知**：这条**不走「前台安静」**，你正盯着 DSH 也会弹 —— 想确认通不通就点它。
 - **最近一条**：时间、标题、正文，外加投递状态（`已投递` / `前台安静，这条跳过了` / `失败：…`）。
 
-面板里的改动落到 `%USERPROFILE%\.dsh\message-alert\config.json`，只写和默认值不同的项，
+面板里的改动落到 `%USERPROFILE%\.dsh\desktop-alert\config.json`，只写和默认值不同的项，
 所以以后默认值变了你还跟得上。写完立刻生效，不用重启。
 
 **改动客户端代码后要刷新页面（F5）**；如果这次是新装插件、左侧栏没出现铃铛，重启一次 DSH。
 
 ## 配置
 
-两个入口，优先级：默认值 < bundle 行 `config` < `%USERPROFILE%\.dsh\message-alert\config.json`。
+两个入口，优先级：默认值 < bundle 行 `config` < `%USERPROFILE%\.dsh\desktop-alert\config.json`。
 
-1. **设置 → 插件** → 展开这个 bundle，在 `message-alert` 行上点配置（走 `Config` schema）。
-2. 直接写 `%USERPROFILE%\.dsh\message-alert\config.json`。这个文件**每次发通知都会重读**，
+1. **设置 → 插件** → 展开这个 bundle，在 `desktop-alert` 行上点配置（走 `Config` schema）。
+2. 直接写 `%USERPROFILE%\.dsh\desktop-alert\config.json`。这个文件**每次发通知都会重读**，
    改完不用重启、不用重新启用插件：
 
 ```json
@@ -207,14 +207,14 @@ shown          ← 之后每条都在几十毫秒内
 
 ```bash
 # 从本地目录（开发时用这个，改代码只要 F5 或重载 bundle）
-dsh plugin install link:/path/to/dsh-message-alert
+dsh plugin install link:/path/to/dsh-desktop-alert
 ```
 
 发布到 npm 时把 `package.json` 里的 `"private": true` 去掉即可。
 
 ## 怎么确认它在工作
 
-1. 在 `%USERPROFILE%\.dsh\message-alert\config.json` 里写 `{"announceOnStart": true, "skipWhenForeground": false}`。
+1. 在 `%USERPROFILE%\.dsh\desktop-alert\config.json` 里写 `{"announceOnStart": true, "skipWhenForeground": false}`。
 2. 到 **插件** 里把这个 bundle 关掉再打开（重新启用会重新加载代码，不用重启 DSH）。
 3. 屏幕上应该弹一条「DSH · 提醒已就绪」，`toast.log` 里出现 `worker-ready` 和 `shown`。
 
@@ -224,7 +224,7 @@ dsh plugin install link:/path/to/dsh-message-alert
 
 ## 排查
 
-`%USERPROFILE%\.dsh\message-alert\` 下两个文件：
+`%USERPROFILE%\.dsh\desktop-alert\` 下两个文件：
 
 - `diag.log` —— 插件自己的记录：激活时的生效配置、`worker started`、每条发出去的通知（含标题和正文）。
 - `toast.log` —— PowerShell 那边的结果：`worker-ready` / `shown` / `skipped-foreground` / `failed: <原因>`。

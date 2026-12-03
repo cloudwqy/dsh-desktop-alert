@@ -1,4 +1,4 @@
-/* dsh-message-alert — Client half.
+/* dsh-desktop-alert — Client half.
  *
  * One sidebar panel: every switch the plugin has, plus a test button that
  * proves the notification path works. The panel is usable before the Host
@@ -6,12 +6,12 @@
  * is diagnosable from `diag.log`.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-message-alert',
+  id: 'dsh-desktop-alert',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const NS = 'ma'
-    const API = '/dsh-message-alert/api'
+    const API = '/dsh-desktop-alert/api'
 
     /** Mirrors the Host defaults so the first paint is never empty. */
     const FALLBACK = {
@@ -711,7 +711,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         log('client apply')
         const style = document.createElement('style')
-        style.setAttribute('data-plugin', 'dsh-message-alert')
+        style.setAttribute('data-plugin', 'dsh-desktop-alert')
         style.textContent = CSS
         document.head.appendChild(style)
 
@@ -723,14 +723,14 @@ window.__ModuleLoader__.load({
 
         slots.inject('sidebar.panellist', () => slots.register({
           name: 'sidebar.panellist',
-          id: 'message-alert',
+          id: 'desktop-alert',
           order: 56,
           label: '提醒',
         }, RailIcon))
 
         slots.inject('main', () => slots.register({
           name: 'main',
-          key: 'message-alert',
+          key: 'desktop-alert',
         }, () => h(Guard, null, h(Panel))))
 
         log('client: slots registered')

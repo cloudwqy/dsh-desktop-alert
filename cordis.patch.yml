@@ -1,6 +1,6 @@
 - insert:
-    - id: message-alert
-      name: dsh-message-alert
+    - id: desktop-alert
+      name: dsh-desktop-alert
       config:
         approval: true
         question: true
