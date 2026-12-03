@@ -15,10 +15,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/<your-name>/dsh-message-alert.git"
+    "url": "git+https://github.com/wang041115-wq/dsh-message-alert.git"
   },
   "bugs": {
-    "url": "https://github.com/<your-name>/dsh-message-alert/issues"
+    "url": "https://github.com/wang041115-wq/dsh-message-alert/issues"
   },
   "scripts": {
     "test": "node --test",
