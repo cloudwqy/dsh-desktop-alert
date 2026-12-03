@@ -1,0 +1,7 @@
+# Normalise line endings so CI diffs stay readable.
+* text=auto eol=lf
+
+# Windows PowerShell scripts stay CRLF, which is what people editing them expect.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
