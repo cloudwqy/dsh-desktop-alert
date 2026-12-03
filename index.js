@@ -105,7 +105,7 @@ export function apply(ctx, rowConfig) {
     if (config.mode === 'danmaku') {
       // Danmaku carries one line only: what happened, and where.
       const line = title === 'DSH' ? body : `${title} · ${notice.action ?? ''}`
-      queueDanmaku(config, tidy([line, notice.sticky ? '（要你点头）' : ''].join(''), 60))
+      queueDanmaku(config, tidy([line, notice.sticky ? '（需要授权）' : ''].join(''), 60))
       return config
     }
     showToast(config, { title, body, sticky: notice.sticky })

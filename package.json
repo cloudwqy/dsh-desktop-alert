@@ -2,7 +2,7 @@
   "name": "dsh-desktop-alert",
   "version": "0.3.0",
   "type": "module",
-  "description": "DSH 挂在后台时的 Windows 桌面提醒：系统通知或全屏弹幕。要你点头、等你回答、一轮跑完、后台任务结束都会叫你。",
+  "description": "DSH 挂在后台时的 Windows 桌面提醒：系统通知或全屏弹幕。需要授权、等你回答、一轮跑完都会叫你。",
   "keywords": [
     "deepseek-harness",
     "dsh",

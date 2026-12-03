@@ -199,7 +199,7 @@ window.__ModuleLoader__.load({
     }
 
     const SWITCHES = [
-      { key: 'approval', label: '要你点头', hint: '动手之前先停下来问你一句。' },
+      { key: 'approval', label: '需要授权', hint: '工具动手之前先停下来问你一句。' },
       { key: 'question', label: '等你回答', hint: '它拿不准，把选项摆给你。' },
       { key: 'turnEnd', label: '一轮跑完', hint: '这次答完了，附一句结论。' },
       { key: 'job', label: '后台任务', hint: '默认关着。长命令收尾或失败才值得知道。' },
@@ -209,7 +209,7 @@ window.__ModuleLoader__.load({
     const MANNERS = [
       { key: 'skipWhenForeground', label: '前台安静', hint: '你正看着 DSH，它就不吭声。' },
       { key: 'sound', label: '提示音', hint: '关掉就只弹窗，不出声。' },
-      { key: 'approvalSticky', label: '通知常驻', hint: '要你点头的那条留在通知中心，处理完才走。' },
+      { key: 'approvalSticky', label: '通知常驻', hint: '需要授权的那条留在通知中心，处理完才走。' },
     ]
 
     const MODES = [
