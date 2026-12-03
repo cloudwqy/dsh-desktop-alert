@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Background notifications",
+    "description": "Windows system notifications while DeepSeek Harness runs in the background: a tool is waiting for your approval, the model is waiting for your answer to a question, or a turn or background job just finished. Every toast leads with the conversation name, so parallel sessions never look alike; approval and question toasts stay in the action center until you deal with them, and nothing pops while the Harness window is in front. It works as soon as the bundle is enabled — no page to open, no restart. Configure it from the row's form under Settings → Plugins, or in %USERPROFILE%\\.dsh\\message-alert\\config.json, which is re-read for every toast. Limitations: Windows only; toasts are attributed to DeepSeek Harness through its AppUserModelID; one resident PowerShell process (~70–110 MB) keeps each toast down to tens of milliseconds; Focus assist may silence them. Disabling the bundle stops all notifications."
+  }
+}

@@ -1,0 +1,17 @@
+- insert:
+    - id: message-alert
+      name: dsh-message-alert
+      config:
+        approval: true
+        question: true
+        turnEnd: true
+        job: true
+        subagent: false
+        useSessionTitle: true
+        summaryChars: 80
+        approvalSticky: true
+        sound: default
+        appId: 'electron.app.DeepSeek Harness'
+        skipWhenForeground: true
+        coalesceMs: 1500
+        announceOnStart: false

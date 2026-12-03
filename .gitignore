@@ -1,0 +1,23 @@
+node_modules/
+*.log
+dist/
+
+# Local state written at runtime if someone points DSH_HOME at the repo.
+.dsh/
+config.json
+diag.log
+toast.log
+danmaku.log
+danmaku.beat
+danmaku.pid
+danmaku/
+
+# Screenshots taken while testing on a real desktop.
+*.png
+!docs/*.png
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
