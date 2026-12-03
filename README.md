@@ -207,12 +207,18 @@ shown          ← 之后每条都在几十毫秒内
 
 ## 安装
 
+发布到 npm 之后，就是常规流程：
+
 ```bash
-# 从本地目录（开发时用这个，改代码只要 F5 或重载 bundle）
-dsh plugin install link:/path/to/dsh-desktop-alert
+dsh plugin install dsh-desktop-alert
 ```
 
-发布到 npm 时把 `package.json` 里的 `"private": true` 去掉即可。
+本地开发时改用目录链接：装的是这个目录本身，改代码不用重新安装，客户端按 F5、
+宿主在**插件**里把 bundle 关一次再打开即可。
+
+```bash
+dsh plugin install link:/path/to/dsh-desktop-alert
+```
 
 ## 怎么确认它在工作
 
@@ -222,7 +228,7 @@ dsh plugin install link:/path/to/dsh-desktop-alert
 
 确认完把 `config.json` 删掉就回到默认值。
 
-四类提醒都验证过：授权、提问、轮次结束、后台任务各弹过一次真通知；热态延迟约 20 毫秒。
+四类提醒都验证过：授权、提问、轮次结束、后台任务各弹过一次真通知；热态延迟约 20 毫秒（后台任务提醒默认关闭）。
 
 ## 排查
 
