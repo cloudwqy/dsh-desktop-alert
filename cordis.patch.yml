@@ -5,7 +5,7 @@
         approval: true
         question: true
         turnEnd: true
-        job: true
+        job: false
         subagent: false
         useSessionTitle: true
         summaryChars: 80

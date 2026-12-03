@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
       approval: true,
       question: true,
       turnEnd: true,
-      job: true,
+      job: false,
       subagent: false,
       useSessionTitle: true,
       summaryChars: 80,
@@ -202,7 +202,7 @@ window.__ModuleLoader__.load({
       { key: 'approval', label: '要你点头', hint: '动手之前先停下来问你一句。' },
       { key: 'question', label: '等你回答', hint: '它拿不准，把选项摆给你。' },
       { key: 'turnEnd', label: '一轮跑完', hint: '这次答完了，附一句结论。' },
-      { key: 'job', label: '后台任务', hint: '长命令收尾了，或者半路挂掉。' },
+      { key: 'job', label: '后台任务', hint: '默认关着。长命令收尾或失败才值得知道。' },
       { key: 'subagent', label: '子代理', hint: '默认关着，活儿多的时候再开。' },
     ]
 
@@ -602,28 +602,31 @@ window.__ModuleLoader__.load({
             on: effective[item.key] === true,
             onToggle: (next) => toggle(item.key, next),
           })),
-          h('label', { className: cls('num') },
-            h('span', { className: cls('rowText') },
-              h('span', { className: cls('rowLabel') }, '短命令不报'),
-              h('span', { className: cls('rowHint') }, '跑够这么多秒才提醒；失败的命令一律提醒。'),
-            ),
-            h('input', {
-              type: 'number',
-              min: 0,
-              max: 3600,
-              value: jobDraft,
-              onChange: (event) => setJobDraft(event.target.value),
-              onBlur: () => {
-                const value = Number(jobDraft)
-                const safe = Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.round(value))) : 20
-                setJobDraft(String(safe))
-                if (safe !== effective.jobMinSeconds) change('jobMinSeconds', safe, effective.jobMinSeconds)
-              },
-              onKeyDown: (event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
-              },
-            }),
-          ),
+          // Only meaningful while job notices are on, so it appears with them.
+          effective.job === true
+            ? h('label', { className: cls('num') },
+              h('span', { className: cls('rowText') },
+                h('span', { className: cls('rowLabel') }, '短命令不报'),
+                h('span', { className: cls('rowHint') }, '跑够这么多秒才提醒；失败的命令一律提醒。'),
+              ),
+              h('input', {
+                type: 'number',
+                min: 0,
+                max: 3600,
+                value: jobDraft,
+                onChange: (event) => setJobDraft(event.target.value),
+                onBlur: () => {
+                  const value = Number(jobDraft)
+                  const safe = Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.round(value))) : 20
+                  setJobDraft(String(safe))
+                  if (safe !== effective.jobMinSeconds) change('jobMinSeconds', safe, effective.jobMinSeconds)
+                },
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur()
+                },
+              }),
+            )
+            : null,
         ),
 
         h('div', { className: cls('group') },

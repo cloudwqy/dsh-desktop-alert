@@ -182,7 +182,7 @@ shown          ← 之后每条都在几十毫秒内
 | `approval` | `true` | 授权请求提醒 |
 | `question` | `true` | `ask_user_question` 提问提醒 |
 | `turnEnd` | `true` | 轮次结束提醒 |
-| `job` | `true` | 后台任务（背景 job）完成/失败提醒 |
+| `job` | `false` | 后台任务（背景 job）完成/失败提醒 |
 | `subagent` | `false` | 子代理的轮次也提醒 |
 | `useSessionTitle` | `true` | 用会话名当第一行 |
 | `summaryChars` | `80` | 正文摘要字数，`0` 不带摘要 |
