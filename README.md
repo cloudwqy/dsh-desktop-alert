@@ -55,8 +55,9 @@ DSH 挂在后台时，用**Windows 系统通知**或者盖在整个桌面上的*
 - 扩展样式设成 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`，
   其中 `WS_EX_TRANSPARENT` 就是"鼠标穿透"——点击事件直接落到下面的窗口上。
 - 空闲时屏幕上**没有任何窗口**，进程只是空转。
-- 消息通过一个队列目录传进去（宿主写 JSON，弹幕进程每 30 ms 扫一次），比走 stdin 更稳。
-- 诊断日志在 `%USERPROFILE%\.dsh\desktop-alert\danmaku.log`，脚本本体是同目录的 `danmaku.ps1`。
+- 消息通过一个队列目录传进去（宿主写 JSON，弹幕进程每 100 ms 扫一次），比走 stdin 更稳。
+- 诊断日志在 `%USERPROFILE%\.dsh\desktop-alert\danmaku.log`，脚本本体是包里的
+  `scripts/danmaku.ps1`——不在状态目录，也不在运行时就地生成，所以能直接拿去单独跑。
 
 #### 为什么不是"一个铺满屏幕的窗口"
 
@@ -224,10 +225,11 @@ dsh plugin install link:/path/to/dsh-desktop-alert
 
 ## 排查
 
-`%USERPROFILE%\.dsh\desktop-alert\` 下两个文件：
+`%USERPROFILE%\.dsh\desktop-alert\` 下三个文件：
 
 - `diag.log` —— 插件自己的记录：激活时的生效配置、`worker started`、每条发出去的通知（含标题和正文）。
-- `toast.log` —— PowerShell 那边的结果：`worker-ready` / `shown` / `skipped-foreground` / `failed: <原因>`。
+- `toast.log` —— 通知进程的结果：`worker-ready` / `shown` / `skipped-foreground` / `failed: <原因>`。
+- `danmaku.log` —— 弹幕进程的结果：`boot` / `show` / `skipped-foreground` / 鼠标穿透窗口的位置和尺寸。
 
 `shown` 只表示「Windows 收下了这条通知」，不保证没被专注助手吞掉。
 `emit` 有、`shown` 没有，说明进程那头出了问题；两边都没有，说明监听事件没触发。

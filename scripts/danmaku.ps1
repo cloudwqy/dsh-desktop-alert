@@ -12,7 +12,7 @@ Add-Type -Namespace DshDmk -Name W -MemberDefinition @'
 [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
 [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
 '@
-$mutex = New-Object System.Threading.Mutex($false, "Global\DshMessageAlertDanmaku")
+$mutex = New-Object System.Threading.Mutex($false, "Global\DshDesktopAlertDanmaku")
 if (-not $mutex.WaitOne(0)) { Log "another overlay already holds the mutex"; exit 0 }
 Log "mutex acquired"
 $script:pidFile = $env:DSH_ALERT_PID
