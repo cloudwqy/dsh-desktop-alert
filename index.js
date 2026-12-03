@@ -212,13 +212,19 @@ export function apply(ctx, rowConfig) {
         const config = resolveConfig(rowConfig)
         // `teardown` means the owning agent went away — nobody is waiting on it.
         if (!config.job || data.cause === 'teardown') return
-        if (!admit('job', config)) return
         const action = data.status === 'completed'
           ? '后台任务完成'
           : data.status === 'failed' ? '后台任务失败' : '后台任务被终止'
         const seconds = Number.isFinite(data.startedAt) && Number.isFinite(data.finishedAt)
           ? Math.max(0, Math.round((data.finishedAt - data.startedAt) / 1000))
           : undefined
+        // Every shell command settles as a job here, so a threshold keeps a run of
+        // two-second commands from turning into a danmaku queue. Failures always speak.
+        if (data.status === 'completed' && seconds !== undefined && seconds < config.jobMinSeconds) {
+          diag(`job skipped: ${seconds}s < ${config.jobMinSeconds}s`)
+          return
+        }
+        if (!admit('job', config)) return
         emit({
           kind: 'job',
           session,

@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
       subagent: false,
       useSessionTitle: true,
       summaryChars: 80,
+      jobMinSeconds: 20,
       approvalSticky: true,
       sound: 'default',
       skipWhenForeground: true,
@@ -274,6 +275,7 @@ window.__ModuleLoader__.load({
       const [testing, setTesting] = React.useState(false)
       const [sent, setSent] = React.useState(false)
       const [chars, setChars] = React.useState(String(FALLBACK.summaryChars))
+      const [jobDraft, setJobDraft] = React.useState(String(FALLBACK.jobMinSeconds))
       const [last, setLast] = React.useState(null)
       const [persisted, setPersisted] = React.useState(null)
       const [delivery, setDelivery] = React.useState('')
@@ -311,6 +313,7 @@ window.__ModuleLoader__.load({
           if (data?.effective !== undefined && !touched.current) {
             setEffective(data.effective)
             if (typeof data.effective.summaryChars === 'number') setChars(String(data.effective.summaryChars))
+            if (typeof data.effective.jobMinSeconds === 'number') setJobDraft(String(data.effective.jobMinSeconds))
             if (typeof data.effective.danmakuColor === 'string') setColorDraft(data.effective.danmakuColor.toLowerCase())
             if (typeof data.effective.danmakuOpacity === 'number') setOpacityDraft(data.effective.danmakuOpacity)
             if (typeof data.effective.danmakuSize === 'number') setSizeDraft(String(data.effective.danmakuSize))
@@ -599,6 +602,28 @@ window.__ModuleLoader__.load({
             on: effective[item.key] === true,
             onToggle: (next) => toggle(item.key, next),
           })),
+          h('label', { className: cls('num') },
+            h('span', { className: cls('rowText') },
+              h('span', { className: cls('rowLabel') }, '短命令不报'),
+              h('span', { className: cls('rowHint') }, '跑够这么多秒才提醒；失败的命令一律提醒。'),
+            ),
+            h('input', {
+              type: 'number',
+              min: 0,
+              max: 3600,
+              value: jobDraft,
+              onChange: (event) => setJobDraft(event.target.value),
+              onBlur: () => {
+                const value = Number(jobDraft)
+                const safe = Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.round(value))) : 20
+                setJobDraft(String(safe))
+                if (safe !== effective.jobMinSeconds) change('jobMinSeconds', safe, effective.jobMinSeconds)
+              },
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              },
+            }),
+          ),
         ),
 
         h('div', { className: cls('group') },

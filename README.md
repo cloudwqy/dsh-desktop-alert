@@ -191,6 +191,7 @@ shown          ← 之后每条都在几十毫秒内
 | `appId` | `electron.app.DeepSeek Harness` | 通知归属的 AppUserModelID |
 | `skipWhenForeground` | `true` | DSH 窗口在前台时不弹 |
 | `coalesceMs` | `1500` | 同类通知合并窗口，防并发工具调用刷屏 |
+| `jobMinSeconds` | `20` | 命令跑够多少秒才算「后台任务结束」并提醒；`0` 表示每条都提醒，失败一律提醒 |
 | `announceOnStart` | `false` | 插件激活时发一条「已就绪」自检 |
 | `mode` | `danmaku` | `toast` 系统通知 / `danmaku` 桌面弹幕 |
 | `danmakuSize` | `24` | 弹幕字号，12–96 |
