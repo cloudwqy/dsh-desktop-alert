@@ -15,6 +15,7 @@ danmaku/
 # Screenshots taken while testing on a real desktop.
 *.png
 !docs/*.png
+!screenshots/*.png
 
 # Editor / OS noise
 .vscode/
