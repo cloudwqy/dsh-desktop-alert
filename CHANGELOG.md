@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- 弹幕不再拼接 `（需要授权）` 后缀。那个标记是给常驻通知横幅用的，弹幕只有一行、也不会常驻，
+  同一个意思写两遍只会变成 `需要你授权（需要授权）`。
+- 子代理的提醒前面加 `子代理 · `，一眼能分出这是子任务报的，不是主会话。
+- 文案规则从 `emit()` 里抽到 `lib/notice.js`，补了 7 例测试。
+- `repository` / `bugs` 指向改名后的账号 `cloudwqy`。
+
 ## 0.3.0 — first public release
 
 - **改名**：包名与插件 id 从 `dsh-message-alert` 改为 `dsh-desktop-alert`，API 路由与状态目录同步调整。

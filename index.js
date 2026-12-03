@@ -17,6 +17,7 @@ import { DEFAULTS, mergeConfig, resolveConfig } from './lib/config.js'
 import { clearDanmakuQueue, ensureDanmakuWorker, queueDanmaku, stopDanmakuWorker } from './lib/danmaku.js'
 import { CONFIG_FILE, HEARTBEAT_FILE, diag, ensureStateDir, readJsonFile, TRACE_FILE } from './lib/state.js'
 import { isSubagentSession, sessionHeading, tidy } from './lib/text.js'
+import { danmakuLine, noticeHeading } from './lib/notice.js'
 import { showToast, startWorker, stopWorker, toastWorkerRunning } from './lib/toast.js'
 
 export { Config } from './lib/config.js'
@@ -94,21 +95,22 @@ export function apply(ctx, rowConfig) {
   function emit(notice) {
     const config = resolveConfig(rowConfig)
     const title = sessionHeading(ctx, notice.session, config)
+    const heading = noticeHeading(title, isSubagentSession(notice.session))
     const body = [notice.action, notice.detail]
       .filter((part) => typeof part === 'string' && part.trim() !== '')
       .join(' · ')
       .slice(0, 220)
-    diag(`emit ${title} :: ${body.slice(0, 160)}`)
+    diag(`emit ${heading} :: ${body.slice(0, 160)}`)
     lastNotice.at = Date.now()
-    lastNotice.title = title
+    lastNotice.title = heading
     lastNotice.body = body
     if (config.mode === 'danmaku') {
-      // Danmaku carries one line only: what happened, and where.
-      const line = title === 'DSH' ? body : `${title} · ${notice.action ?? ''}`
-      queueDanmaku(config, tidy([line, notice.sticky ? '（需要授权）' : ''].join(''), 60))
+      // Danmaku carries one line only, and nothing that would outlive it: a
+      // 「常驻」 marker belongs to the toast, where it is actually true.
+      queueDanmaku(config, tidy(danmakuLine(heading, notice.action, body), 60))
       return config
     }
-    showToast(config, { title, body, sticky: notice.sticky })
+    showToast(config, { title: heading, body, sticky: notice.sticky })
     return config
   }
 
