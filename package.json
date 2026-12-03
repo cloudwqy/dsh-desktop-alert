@@ -15,10 +15,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wang041115-wq/dsh-desktop-alert.git"
+    "url": "git+https://github.com/cloudwqy/dsh-desktop-alert.git"
   },
   "bugs": {
-    "url": "https://github.com/wang041115-wq/dsh-desktop-alert/issues"
+    "url": "https://github.com/cloudwqy/dsh-desktop-alert/issues"
   },
   "scripts": {
     "test": "node --test",
