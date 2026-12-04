@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "title": {
+    "en": "cloudwqy plugins",
+    "zh": "cloudwqy 插件索引"
+  },
+  "description": {
+    "en": "A one-plugin index for dsh-desktop-alert, usable before the community catalog picks it up.",
+    "zh": "只收录 dsh-desktop-alert 的索引，在社区目录收录之前自用。"
+  },
+  "metadata": {
+    "categories": {
+      "notify": {
+        "title": {
+          "en": "Notifications",
+          "zh": "通知提醒"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-desktop-alert",
+      "title": {
+        "en": "Desktop Alerts",
+        "zh": "桌面提醒"
+      },
+      "repository": {
+        "url": "https://github.com/cloudwqy/dsh-desktop-alert"
+      },
+      "homepage": "https://github.com/cloudwqy/dsh-desktop-alert#readme",
+      "metadata": {
+        "category": "notify",
+        "keywords": [
+          "dsh-plugin",
+          "deepseek-harness",
+          "windows",
+          "notifications",
+          "toast",
+          "danmaku"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.3.1",
+          "publishTimestamp": 1796393926,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/cloudwqy/dsh-desktop-alert",
+            "commit": "ec46c9b0754d59b5de068d929d3e14551bca8160"
+          }
+        }
+      ],
+      "description": {
+        "en": "Windows desktop alerts for DeepSeek Harness: native toasts or a click-through desktop danmaku line when a tool needs approval, the model waits for an answer, or a turn finishes.",
+        "zh": "DSH 挂在后台时的 Windows 桌面提醒：需要授权、等你回答或一轮跑完时，弹出系统通知，或者盖在桌面上、点不到也不挡操作的全屏弹幕。"
+      }
+    }
+  ]
+}
