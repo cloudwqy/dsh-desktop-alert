@@ -29,10 +29,15 @@ $script:conv = New-Object System.Windows.Media.BrushConverter
 # a cold start the next time a message arrives.
 $script:idleTrimSeconds = 3
 $script:idleExitSeconds = 300
+# WPF keeps touching pages while it idles (the 100 ms tick alone is enough to
+# grow the working set back), so the trim repeats while nothing is happening.
+$script:trimIntervalSeconds = 30
 if ($env:DSH_ALERT_IDLE_TRIM) { $script:idleTrimSeconds = [double]$env:DSH_ALERT_IDLE_TRIM }
 if ($env:DSH_ALERT_IDLE_EXIT) { $script:idleExitSeconds = [double]$env:DSH_ALERT_IDLE_EXIT }
+if ($env:DSH_ALERT_TRIM_INTERVAL) { $script:trimIntervalSeconds = [double]$env:DSH_ALERT_TRIM_INTERVAL }
 $script:lastActivity = [DateTime]::UtcNow.Ticks
-$script:trimmed = $false
+$script:lastTrim = 0
+$script:trimLogged = $false
 $script:stopping = $false
 
 # Lowering the working-set cap makes Windows page the idle pages out at once;
@@ -217,7 +222,8 @@ $timer.Add_Tick({
     if ($msg.sound -ne "none") { try { [System.Media.SystemSounds]::Asterisk.Play() } catch { } }
     [void]$script:items.Add(@{ win = $win; t0 = [DateTime]::UtcNow.Ticks; dur = [double]$msg.seconds })
     $script:lastActivity = [DateTime]::UtcNow.Ticks
-    $script:trimmed = $false
+    $script:lastTrim = 0
+    $script:trimLogged = $false
     Log ("show track=" + $key + " motion=" + $motion + " from=" + [int]$fromX + " to=" + [int]$toX + " y=" + [int]$posY + " box=" + [int]$textW + "x" + [int]$textH + " font=" + $fontName + " color=" + $msg.color + " msg=" + $msg.title)
   }
   $now = [DateTime]::UtcNow.Ticks
@@ -230,10 +236,14 @@ $timer.Add_Tick({
 
   if (-not $script:stopping -and $script:items.Count -eq 0) {
     $idle = ($now - $script:lastActivity) / 10000000.0
-    if ($idle -ge $script:idleTrimSeconds -and -not $script:trimmed) {
+    $sinceTrim = ($now - $script:lastTrim) / 10000000.0
+    if ($idle -ge $script:idleTrimSeconds -and $sinceTrim -ge $script:trimIntervalSeconds) {
       if (Trim-WorkingSet) {
-        $script:trimmed = $true
-        Log ("idle " + [int]$idle + "s, working set trimmed")
+        $script:lastTrim = $now
+        if (-not $script:trimLogged) {
+          $script:trimLogged = $true
+          Log ("idle " + [int]$idle + "s, working set trimmed")
+        }
       }
     }
     if ($idle -ge $script:idleExitSeconds) {
