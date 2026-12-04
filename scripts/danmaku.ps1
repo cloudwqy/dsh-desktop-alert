@@ -23,6 +23,34 @@ $script:items = New-Object System.Collections.ArrayList
 $script:lane = @{ top = 0; bottom = 0; quarter = 0; center = 0; left = 0; right = 0 }
 $script:conv = New-Object System.Windows.Media.BrushConverter
 
+# Idle housekeeping. WPF keeps whatever it allocated for the last message, so a
+# resident overlay costs ~90 MB of working set while showing nothing. Trimming
+# hands those pages back to the system; exiting frees everything, at the price of
+# a cold start the next time a message arrives.
+$script:idleTrimSeconds = 3
+$script:idleExitSeconds = 300
+if ($env:DSH_ALERT_IDLE_TRIM) { $script:idleTrimSeconds = [double]$env:DSH_ALERT_IDLE_TRIM }
+if ($env:DSH_ALERT_IDLE_EXIT) { $script:idleExitSeconds = [double]$env:DSH_ALERT_IDLE_EXIT }
+$script:lastActivity = [DateTime]::UtcNow.Ticks
+$script:trimmed = $false
+$script:stopping = $false
+
+# Lowering the working-set cap makes Windows page the idle pages out at once;
+# restoring it immediately leaves no lasting limit. No P/Invoke needed.
+function Trim-WorkingSet() {
+  try {
+    $proc = [System.Diagnostics.Process]::GetCurrentProcess()
+    $cap = $proc.MaxWorkingSet
+    $proc.MaxWorkingSet = [System.IntPtr]::new(1048576)
+    $proc.MaxWorkingSet = $cap
+    return $true
+  } catch {
+    Log ("trim failed: " + $_.Exception.Message)
+    return $false
+  }
+}
+
+
 # One window per line; nothing is on screen while idle.
 function Make-Window([double]$left, [double]$top, [double]$w, [double]$h, $content) {
   $win = New-Object System.Windows.Window
@@ -188,6 +216,8 @@ $timer.Add_Tick({
     if ($null -eq $win) { continue }
     if ($msg.sound -ne "none") { try { [System.Media.SystemSounds]::Asterisk.Play() } catch { } }
     [void]$script:items.Add(@{ win = $win; t0 = [DateTime]::UtcNow.Ticks; dur = [double]$msg.seconds })
+    $script:lastActivity = [DateTime]::UtcNow.Ticks
+    $script:trimmed = $false
     Log ("show track=" + $key + " motion=" + $motion + " from=" + [int]$fromX + " to=" + [int]$toX + " y=" + [int]$posY + " box=" + [int]$textW + "x" + [int]$textH + " font=" + $fontName + " color=" + $msg.color + " msg=" + $msg.title)
   }
   $now = [DateTime]::UtcNow.Ticks
@@ -197,6 +227,23 @@ $timer.Add_Tick({
     if ((($now - $item.t0) / 10000000.0) -ge ($item.dur + 0.2)) { [void]$drop.Add($item) }
   }
   foreach ($item in $drop) { try { $item.win.Close() } catch { }; [void]$script:items.Remove($item) }
+
+  if (-not $script:stopping -and $script:items.Count -eq 0) {
+    $idle = ($now - $script:lastActivity) / 10000000.0
+    if ($idle -ge $script:idleTrimSeconds -and -not $script:trimmed) {
+      if (Trim-WorkingSet) {
+        $script:trimmed = $true
+        Log ("idle " + [int]$idle + "s, working set trimmed")
+      }
+    }
+    if ($idle -ge $script:idleExitSeconds) {
+      $script:stopping = $true
+      Log ("idle " + [int]$idle + "s, exiting to free memory")
+      try { if (([System.IO.File]::ReadAllText($script:pidFile)).Trim() -eq [string]$PID) { [System.IO.File]::Delete($script:pidFile) } } catch { }
+      $script:app.Shutdown()
+      return
+    }
+  }
   } catch { Log ("tick error: " + $_.Exception.Message) }
 })
 $timer.Start()
