@@ -45,9 +45,8 @@
           "version": "0.3.1",
           "publishTimestamp": 1796393926,
           "source": {
-            "type": "git",
-            "url": "https://github.com/cloudwqy/dsh-desktop-alert",
-            "commit": "ec46c9b0754d59b5de068d929d3e14551bca8160"
+            "type": "npm",
+            "registry": "https://registry.npmjs.org/"
           }
         }
       ],
