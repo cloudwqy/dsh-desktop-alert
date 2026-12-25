@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = 'ma'
     const API = '/dsh-desktop-alert/api'
+    const EVENTS = '/dsh-desktop-alert/events'
 
     /** Mirrors the Host defaults so the first paint is never empty. */
     const FALLBACK = {
@@ -26,6 +27,7 @@ window.__ModuleLoader__.load({
       approvalSticky: true,
       sound: 'default',
       skipWhenForeground: true,
+      taskbar: true,
       coalesceMs: 1500,
       announceOnStart: false,
       mode: 'danmaku',
@@ -208,6 +210,7 @@ window.__ModuleLoader__.load({
 
     const MANNERS = [
       { key: 'skipWhenForeground', label: '前台安静', hint: '你正看着 DSH，它就不吭声。' },
+      { key: 'taskbar', label: '任务栏角标', hint: 'DSH 在后台收到提醒后，任务栏图标显示未读数；回到窗口自动清掉。' },
       { key: 'sound', label: '提示音', hint: '关掉就只弹窗，不出声。' },
       { key: 'approvalSticky', label: '通知常驻', hint: '需要授权的那条留在通知中心，处理完才走。' },
     ]
@@ -266,6 +269,212 @@ window.__ModuleLoader__.load({
       } catch {
         return ''
       }
+    }
+
+    /**
+     * Paint the Host's unread count with the Chromium Badging API. Electron
+     * implements setAppBadge as an overlay icon on the DSH window's taskbar
+     * button, so the call has to happen here in the renderer, not in the Host's
+     * Node process (SetOverlayIcon was denied cross-process on the Windows 10
+     * 19045 host this was tested on).
+     */
+    function createBadgeWatcher() {
+      const api = typeof navigator === 'object' && navigator !== null ? navigator : null
+      const canSet = typeof api?.setAppBadge === 'function'
+      const canClear = typeof api?.clearAppBadge === 'function'
+      let shown = null
+      let latest = null
+      let lastAck = 0
+      let source = null
+      let timer = null
+      let retry = null
+      let retryAttempt = 0
+      let disposed = false
+      let connected = false
+      let unavailableReported = false
+
+      const report = (text) => log(`badge: ${text}`)
+
+      function reportUnavailable() {
+        if (unavailableReported) return
+        unavailableReported = true
+        report('Badging API unavailable; taskbar count stays off')
+      }
+
+      function clear(force = false) {
+        if (!canClear || disposed) return
+        if (!force && shown === 0) return
+        const hadBadge = typeof shown === 'number' && shown > 0
+        shown = 0
+        try {
+          Promise.resolve(api.clearAppBadge()).then(() => {
+            if (hadBadge) report('cleared')
+          }, (problem) => report(`clear failed: ${messageOf(problem)}`))
+        } catch (problem) {
+          report(`clear threw: ${messageOf(problem)}`)
+        }
+      }
+
+      function acknowledge() {
+        if (disposed) return
+        const now = Date.now()
+        if (now - lastAck < 600) return
+        lastAck = now
+        post('seen').catch(() => {})
+      }
+
+      function apply(state) {
+        if (disposed || state === null || typeof state !== 'object') return
+        latest = state
+        if (!canSet) {
+          reportUnavailable()
+          return
+        }
+        const unread = Number(state.unread) || 0
+        if (state.taskbar !== true || unread <= 0) {
+          clear()
+          return
+        }
+        const focused = typeof document.hasFocus === 'function' && document.hasFocus()
+        // The test button sets hold=true so the badge is visible even while the
+        // window is focused. A normal alert stays silent in front. Once the
+        // window loses focus, both paths show the count until focus comes back.
+        if (state.skipWhenForeground === true && focused && state.hold !== true) {
+          clear()
+          acknowledge()
+          return
+        }
+        const next = Math.max(1, Math.min(999, Math.round(unread)))
+        if (shown === next) return
+        shown = next
+        try {
+          Promise.resolve(api.setAppBadge(next)).then(() => {
+            if (!disposed) report(`set ${next}`)
+          }, (problem) => {
+            shown = null
+            report(`set failed: ${messageOf(problem)}`)
+          })
+        } catch (problem) {
+          shown = null
+          report(`set threw: ${messageOf(problem)}`)
+        }
+      }
+
+      function onFocus() {
+        if (latest === null) {
+          clear()
+          return
+        }
+        const hadUnread = Number(latest.unread) > 0 || latest.hold === true
+        clear()
+        if (hadUnread) {
+          latest = { ...latest, unread: 0, hold: false }
+          acknowledge()
+        }
+      }
+
+      function onVisibility() {
+        if (document.visibilityState === 'visible') onFocus()
+      }
+
+      function scheduleReconnect() {
+        if (disposed || retry !== null) return
+        const delay = Math.min(30_000, 2_000 * (2 ** retryAttempt))
+        retryAttempt += 1
+        retry = setTimeout(() => {
+          retry = null
+          connectSource()
+        }, delay)
+      }
+
+      function connectSource() {
+        if (disposed) return
+        try {
+          const next = new EventSource(EVENTS)
+          source = next
+          next.addEventListener('badge', (event) => {
+            if (source !== next) return
+            try {
+              apply(JSON.parse(event.data))
+            } catch (problem) {
+              report(`bad payload: ${messageOf(problem)}`)
+            }
+          })
+          next.onopen = () => {
+            if (source !== next) return
+            retryAttempt = 0
+            if (!connected) report('stream open')
+            connected = true
+          }
+          next.onerror = () => {
+            if (source !== next) return
+            if (connected) report('stream reconnecting')
+            connected = false
+            // Network blips reconnect by themselves (readyState CONNECTING).
+            // An HTTP error such as the plugin being disabled closes the
+            // EventSource for good, so retry with a capped backoff.
+            if (next.readyState === 2) {
+              try { next.close() } catch { /* already closed */ }
+              source = null
+              scheduleReconnect()
+            }
+          }
+        } catch (problem) {
+          report(`stream failed: ${messageOf(problem)}`)
+          scheduleReconnect()
+        }
+      }
+
+      function start() {
+        if (canSet) {
+          clear(true)
+          report('watcher ready')
+        } else {
+          reportUnavailable()
+        }
+
+        if (typeof EventSource === 'function') {
+          connectSource()
+        } else {
+          // Fallback for an old renderer: a slow read of the REST state.
+          const pull = () => readState().then((data) => {
+            apply({
+              unread: data?.badge?.unread ?? 0,
+              hold: data?.badge?.hold === true,
+              taskbar: data?.effective?.taskbar === true,
+              skipWhenForeground: data?.effective?.skipWhenForeground !== false,
+            })
+          }).catch(() => {})
+          pull()
+          timer = setInterval(pull, 3000)
+        }
+
+        window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onVisibility)
+      }
+
+      function stop() {
+        disposed = true
+        try { source?.close() } catch { /* already closed */ }
+        source = null
+        if (timer !== null) {
+          clearInterval(timer)
+          timer = null
+        }
+        if (retry !== null) {
+          clearTimeout(retry)
+          retry = null
+        }
+        window.removeEventListener('focus', onFocus)
+        document.removeEventListener('visibilitychange', onVisibility)
+        try {
+          if (canClear) Promise.resolve(api.clearAppBadge()).catch(() => {})
+        } catch {
+          /* the window is going away */
+        }
+      }
+
+      return { start, stop }
     }
 
     function Panel() {
@@ -397,6 +606,9 @@ window.__ModuleLoader__.load({
       }, [colorDraft, opacityDraft, borderDraft, effective.danmakuColor, effective.danmakuOpacity, effective.danmakuBorderColor, change])
 
       const windows = platform === '' || platform === 'win32'
+      // The desktop preload exposes this object. A browser tab can have the
+      // Badging API too, but it cannot put a count on DSH's taskbar button.
+      const desktopBadge = typeof window.dshDesktop === 'object' && window.dshDesktop !== null
 
       /** Clamp on commit (blur / Enter), never while the person is still typing. */
       const commitSize = () => {
@@ -451,8 +663,8 @@ window.__ModuleLoader__.load({
         h('p', { className: cls(error === '' ? 'note' : 'err') },
           error === ''
             ? effective.mode === 'danmaku'
-              ? '弹幕浮在整个桌面上，点它下面的东西不受影响。'
-              : '这条不走「前台安静」，你正看着也会弹。'
+              ? `弹幕浮在整个桌面上，点它下面的东西不受影响。${effective.taskbar && desktopBadge ? ' 任务栏角标也会亮，切回窗口自动清。' : ''}`
+              : `这条不走「前台安静」，你正看着也会弹。${effective.taskbar && desktopBadge ? ' 任务栏角标也会亮，切回窗口自动清。' : ''}`
             : error),
 
         windows ? null : h('p', { className: cls('err') }, '这台机器不是 Windows，通知发不出去。'),
@@ -632,7 +844,10 @@ window.__ModuleLoader__.load({
         h('div', { className: cls('group') },
           h('span', { className: cls('groupTitle') }, '怎么打扰'),
           ...MANNERS
-            .filter((item) => effective.mode === 'toast' || item.key !== 'approvalSticky')
+            .filter((item) => {
+              if (item.key === 'taskbar') return desktopBadge
+              return effective.mode === 'toast' || item.key !== 'approvalSticky'
+            })
             .map((item) => {
               const value = item.key === 'sound' ? effective.sound !== 'none' : effective[item.key] === true
               return h(Switch, {
@@ -741,7 +956,23 @@ window.__ModuleLoader__.load({
         const style = document.createElement('style')
         style.setAttribute('data-plugin', 'dsh-desktop-alert')
         style.textContent = CSS
-        document.head.appendChild(style)
+        // A module reload gets a fresh apply; drop the previous copy first so
+        // hot reloads do not stack identical stylesheets in <head>.
+        for (const old of document.querySelectorAll('style[data-plugin="dsh-desktop-alert"]')) old.remove()
+        const own = (callback) => {
+          if (typeof ctx.effect === 'function') return ctx.effect(callback)
+          const dispose = callback()
+          return typeof dispose === 'function' ? dispose : () => {}
+        }
+        own(() => {
+          document.head.appendChild(style)
+          return () => style.remove()
+        })
+        own(() => {
+          const badge = createBadgeWatcher()
+          badge.start()
+          return () => badge.stop()
+        })
 
         const slots = typeof ctx.get === 'function' ? ctx.get('slots') : undefined
         if (slots === undefined || typeof slots.inject !== 'function') {

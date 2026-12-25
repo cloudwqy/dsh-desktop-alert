@@ -75,17 +75,78 @@ export function apply(ctx, rowConfig) {
   const lastApproval = new Map()
   /** The same tool asking again this soon after you clicked is the same dialog. */
   const REASK_QUIET_MS = 10_000
+  /**
+   * Taskbar unread state. The Host only counts; Electron's Badging API (called
+   * by the Client, inside the window's renderer) paints the count. A plain
+   * Node process cannot set another process's taskbar overlay directly:
+   * SetOverlayIcon returned E_FAIL cross-process on the Windows 10 19045 host
+   * this was tested on.
+   */
+  const badge = { unread: 0, hold: false, seq: 0 }
+  const badgeClients = new Set()
 
   function sessionKey(session) {
     return String(session?.header?.id ?? session?.id ?? '')
   }
 
-  /** True when this kind may emit now; records the emission. */
-  function admit(kind, config) {
+  /** True when this kind may emit now for this session; records the emission. */
+  function admit(kind, config, scope = '') {
     const now = Date.now()
-    if (now - (lastEmit.get(kind) ?? 0) < config.coalesceMs) return false
-    lastEmit.set(kind, now)
+    const key = `${kind}\u0000${scope}`
+    if (now - (lastEmit.get(key) ?? 0) < config.coalesceMs) return false
+    lastEmit.set(key, now)
     return true
+  }
+
+  /** The state a Client needs to decide whether the taskbar should show a count. */
+  function badgeSnapshot(config = resolveConfig(rowConfig), bump = true) {
+    if (bump) badge.seq += 1
+    return {
+      seq: badge.seq,
+      unread: badge.unread,
+      hold: badge.hold === true,
+      taskbar: config.taskbar === true,
+      skipWhenForeground: config.skipWhenForeground === true,
+      at: Date.now(),
+    }
+  }
+
+  function badgeFrame(config) {
+    return `event: badge\ndata: ${JSON.stringify(badgeSnapshot(config))}\n\n`
+  }
+
+  /** Push the unread state to every open EventSource. */
+  function broadcastBadge(config = resolveConfig(rowConfig)) {
+    const state = badgeSnapshot(config)
+    const frame = `event: badge\ndata: ${JSON.stringify(state)}\n\n`
+    for (const client of [...badgeClients]) {
+      try {
+        if (client.writableEnded === true) {
+          badgeClients.delete(client)
+          continue
+        }
+        client.write(frame)
+      } catch (error) {
+        badgeClients.delete(client)
+        diag(`badge stream write: ${error?.message ?? error}`)
+      }
+    }
+    return state
+  }
+
+  function markUnread(hold, config = resolveConfig(rowConfig)) {
+    if (badge.unread < 999) badge.unread += 1
+    if (hold) badge.hold = true
+    broadcastBadge(config)
+  }
+
+  /** Clear everything the user has now seen (window focus, a message, or the test reset). */
+  function acknowledgeBadge(config = resolveConfig(rowConfig)) {
+    const changed = badge.unread !== 0 || badge.hold === true || badge.seq === 0
+    badge.unread = 0
+    badge.hold = false
+    if (changed) broadcastBadge(config)
+    return changed
   }
 
   /**
@@ -104,6 +165,7 @@ export function apply(ctx, rowConfig) {
     lastNotice.at = Date.now()
     lastNotice.title = heading
     lastNotice.body = body
+    if (config.taskbar === true) markUnread(false, config)
     if (config.mode === 'danmaku') {
       // Danmaku carries one line only, and nothing that would outlive it: a
       // 「常驻」 marker belongs to the toast, where it is actually true.
@@ -156,7 +218,7 @@ export function apply(ctx, rowConfig) {
       // adds nothing.
       if (previous !== undefined && previous.tool === tool && Date.now() - answeredAt < REASK_QUIET_MS) {
         diag(`skip approval: ${tool} re-asked ${Math.round((Date.now() - answeredAt) / 1000)}s after your click`)
-      } else if (config.approval && admit('approval', config)) {
+      } else if (config.approval && admit('approval', config, key)) {
         lastApproval.set(key, { tool, at: Date.now() })
         emit({
           kind: 'approval',
@@ -182,7 +244,7 @@ export function apply(ctx, rowConfig) {
   ctx.on('user-questions/request', (request, next) => {
     try {
       const config = resolveConfig(rowConfig)
-      if (config.question && admit('question', config)) {
+      if (config.question && admit('question', config, sessionKey(request?.agent?.session))) {
         const first = Array.isArray(request?.questions) ? request.questions[0] : undefined
         emit({
           kind: 'question',
@@ -205,6 +267,12 @@ export function apply(ctx, rowConfig) {
   ctx.on('session/event', (session, event) => {
     try {
       if (event === null || typeof event !== 'object') return
+      if (event.type === 'user/message') {
+        // Typing a new message is an acknowledgement, even when the focus
+        // event was missed while the renderer was loading.
+        acknowledgeBadge()
+        return
+      }
       if (event.type === 'assistant/message') {
         rememberAssistantText(session, event)
         return
@@ -226,7 +294,7 @@ export function apply(ctx, rowConfig) {
           diag(`job skipped: ${seconds}s < ${config.jobMinSeconds}s`)
           return
         }
-        if (!admit('job', config)) return
+        if (!admit('job', config, sessionKey(session))) return
         emit({
           kind: 'job',
           session,
@@ -247,7 +315,7 @@ export function apply(ctx, rowConfig) {
       const summary = takeAssistantText(session)
       if (!config.turnEnd) return
       if (isSubagentSession(session) && !config.subagent) return
-      if (!admit('turn', config)) return
+      if (!admit('turn', config, sessionKey(session))) return
 
       const reason = event.data?.reason ?? {}
       let action = '本轮完成'
@@ -316,6 +384,7 @@ export function apply(ctx, rowConfig) {
       worker: { running: toastWorkerRunning() },
       last: lastNotice.at === 0 ? null : { ...lastNotice },
       delivery: lastDelivery(),
+      badge: { unread: badge.unread, hold: badge.hold, seq: badge.seq },
       platform: process.platform,
     }
   }
@@ -328,6 +397,7 @@ export function apply(ctx, rowConfig) {
     lastNotice.at = Date.now()
     lastNotice.title = 'DSH 测试通知'
     lastNotice.body = body
+    if (config.taskbar === true) markUnread(true, config)
     if (config.mode === 'danmaku') {
       queueDanmaku(config, 'DSH 测试弹幕 · 这条能看见就通了', { test: true })
       return
@@ -340,23 +410,13 @@ export function apply(ctx, rowConfig) {
   }
 
   const ROUTE = '/dsh-desktop-alert/api'
+  const EVENTS_ROUTE = '/dsh-desktop-alert/events'
 
   function sendJson(res, status, payload) {
     res.statusCode = status
     res.setHeader('content-type', 'application/json; charset=utf-8')
     res.setHeader('cache-control', 'no-store')
     res.end(JSON.stringify(payload))
-  }
-
-  /** Reject a browser request the connection service does not trust, when it can judge one. */
-  function rejected(req, res) {
-    const connection = ctx.get('connection')
-    if (typeof connection?.requestRejection !== 'function') return false
-    const status = connection.requestRejection(req)
-    if (status === undefined) return false
-    res.statusCode = status
-    res.end()
-    return true
   }
 
   async function readJsonBody(req) {
@@ -377,77 +437,132 @@ export function apply(ctx, rowConfig) {
   }
 
   ctx.inject(['webServer'], (scope) => {
-    scope.effect(() => scope.webServer.register({
-      kind: 'exact',
-      path: ROUTE,
-      handler: async (req, res) => {
-        diag(`panel ${req.method} ${String(req.url ?? '')} start`)
-        if (rejected(req, res)) {
-          diag('panel rejected by connection trust fence')
-          return
-        }
-        try {
-          if (req.method === 'GET') {
-            sendJson(res, 200, { ok: true, data: panelState() })
-            diag('panel GET ok')
-            return
-          }
-          if (req.method !== 'POST') {
-            res.statusCode = 405
-            res.setHeader('allow', 'GET, POST')
-            res.end()
-            diag(`panel ${req.method} 405`)
-            return
-          }
-          const body = await readJsonBody(req)
-          if (body === undefined) {
-            sendJson(res, 400, { ok: false, error: 'body must be JSON' })
-            diag('panel POST 400 bad json')
-            return
-          }
-          const op = String(body?.op ?? '')
-          if (op === 'log') {
-            diag(`panel client: ${tidy(body?.text, 200)}`)
-            sendJson(res, 200, { ok: true, data: { logged: true } })
-            return
-          }
-          if (op === 'test') {
-            fireTest(body?.text)
-            sendJson(res, 200, { ok: true, data: panelState() })
-            diag('panel POST test ok')
-            return
-          }
-          if (op === 'save') {
-            const patch = body?.patch
-            const stored = readJsonFile(CONFIG_FILE)
-            const base = stored !== null && typeof stored === 'object' ? { ...stored } : {}
-            if (patch !== null && typeof patch === 'object') {
-              for (const key of Object.keys(DEFAULTS)) {
-                if (patch[key] !== undefined) base[key] = patch[key]
-              }
+    scope.effect(() => {
+      const disposePanel = scope.webServer.register({
+        kind: 'exact',
+        path: ROUTE,
+        // The DSH webserver already requires authentication by default; make
+        // that explicit so a future web-composition change cannot expose the
+        // configuration endpoint or its test button.
+        auth: 'required',
+        handler: async (req, res) => {
+          diag(`panel ${req.method} ${String(req.url ?? '')} start`)
+          try {
+            if (req.method === 'GET') {
+              sendJson(res, 200, { ok: true, data: panelState() })
+              diag('panel GET ok')
+              return
             }
-            // Read, merge, and write in one synchronous stretch: a second click
-            // can never interleave a stale snapshot into the file.
-            const merged = mergeConfig(rowConfig, base)
-            ensureStateDir()
-            const saved = sparseConfig(merged)
-            writeFileSync(CONFIG_FILE, `${JSON.stringify(saved, null, 2)}\n`, 'utf8')
-            diag(`config saved ${JSON.stringify(saved)}`)
-            // The overlay only exists while it is the chosen mode: leaving it
-            // running in toast mode would be a stray topmost window for nothing.
-            if (merged.mode === 'danmaku') ensureDanmakuWorker()
-            else stopDanmakuWorker()
-            sendJson(res, 200, { ok: true, data: panelState() })
+            if (req.method !== 'POST') {
+              res.statusCode = 405
+              res.setHeader('allow', 'GET, POST')
+              res.end()
+              diag(`panel ${req.method} 405`)
+              return
+            }
+            const body = await readJsonBody(req)
+            if (body === undefined) {
+              sendJson(res, 400, { ok: false, error: 'body must be JSON' })
+              diag('panel POST 400 bad json')
+              return
+            }
+            const op = String(body?.op ?? '')
+            if (op === 'log') {
+              diag(`panel client: ${tidy(body?.text, 200)}`)
+              sendJson(res, 200, { ok: true, data: { logged: true } })
+              return
+            }
+            if (op === 'seen') {
+              acknowledgeBadge()
+              sendJson(res, 200, { ok: true, data: panelState() })
+              return
+            }
+            if (op === 'test') {
+              fireTest(body?.text)
+              sendJson(res, 200, { ok: true, data: panelState() })
+              diag('panel POST test ok')
+              return
+            }
+            if (op === 'save') {
+              const patch = body?.patch
+              const stored = readJsonFile(CONFIG_FILE)
+              const base = stored !== null && typeof stored === 'object' ? { ...stored } : {}
+              if (patch !== null && typeof patch === 'object') {
+                for (const key of Object.keys(DEFAULTS)) {
+                  if (patch[key] !== undefined) base[key] = patch[key]
+                }
+              }
+              // Read, merge, and write in one synchronous stretch: a second click
+              // can never interleave a stale snapshot into the file.
+              const merged = mergeConfig(rowConfig, base)
+              ensureStateDir()
+              const saved = sparseConfig(merged)
+              writeFileSync(CONFIG_FILE, `${JSON.stringify(saved, null, 2)}\n`, 'utf8')
+              diag(`config saved ${JSON.stringify(saved)}`)
+              // The overlay only exists while it is the chosen mode: leaving it
+              // running in toast mode would be a stray topmost window for nothing.
+              if (merged.mode === 'danmaku') ensureDanmakuWorker()
+              else stopDanmakuWorker()
+              if (merged.taskbar !== true) {
+                badge.unread = 0
+                badge.hold = false
+              }
+              // Also carries a flipped skipWhenForeground to the badge owner.
+              broadcastBadge(merged)
+              sendJson(res, 200, { ok: true, data: panelState() })
+              return
+            }
+            sendJson(res, 400, { ok: false, error: `unknown op: ${op}` })
+            diag(`panel POST 400 unknown op ${op}`)
+          } catch (error) {
+            diag(`panel threw: ${error?.message ?? error}`)
+            sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+          }
+        },
+      })
+
+      const disposeEvents = scope.webServer.register({
+        kind: 'exact',
+        path: EVENTS_ROUTE,
+        auth: 'required',
+        handler: (req, res) => {
+          if (req.method !== 'GET') {
+            res.statusCode = 405
+            res.setHeader('allow', 'GET')
+            res.end()
             return
           }
-          sendJson(res, 400, { ok: false, error: `unknown op: ${op}` })
-          diag(`panel POST 400 unknown op ${op}`)
-        } catch (error) {
-          diag(`panel threw: ${error?.message ?? error}`)
-          sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+          res.writeHead(200, {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-store',
+            'connection': 'keep-alive',
+            'x-accel-buffering': 'no',
+          })
+          res.write('retry: 1500\n\n')
+          // Send the current state before registering, so a successful write
+          // costs nothing and a closed socket cannot join the broadcast set.
+          res.write(badgeFrame(resolveConfig(rowConfig)))
+          badgeClients.add(res)
+          diag('badge stream open')
+          const remove = () => {
+            if (badgeClients.delete(res)) diag('badge stream closed')
+          }
+          req.on?.('close', remove)
+          res.on?.('close', remove)
+        },
+      })
+
+      return () => {
+        try { disposePanel?.() } catch { /* route already gone */ }
+        try { disposeEvents?.() } catch { /* route already gone */ }
+        badge.seq += 1
+        const off = `event: badge\ndata: ${JSON.stringify({ seq: badge.seq, unread: 0, hold: false, taskbar: false, skipWhenForeground: true, at: Date.now() })}\n\n`
+        for (const res of [...badgeClients]) {
+          try { res.end(off) } catch { /* already closed */ }
         }
-      },
-    }), 'desktop-alert: panel api')
+        badgeClients.clear()
+      }
+    }, 'desktop-alert: panel api and badge stream')
   })
 
   if (startup.announceOnStart) {
@@ -463,4 +578,3 @@ export function apply(ctx, rowConfig) {
     }
   }
 }
-

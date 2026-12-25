@@ -3,15 +3,18 @@
 > **English**: a DeepSeek Harness plugin that tells you, from the Windows desktop,
 > when the agent needs your approval, is waiting for an answer, finishes a turn, or
 > finishes a background job. Two delivery modes: native Windows toasts, or
-> click-through desktop danmaku. Windows 10/11 only, because the whole delivery path
+> click-through desktop danmaku; the DSH desktop window also shows an unread-count
+> badge on its taskbar button. Windows 10/11 only, because the whole delivery path
 > is PowerShell + WinRT. The rest of this file is in Chinese.
 
-DSH 挂在后台时，用**Windows 系统通知**或者盖在整个桌面上的**弹幕**告诉你：
+DSH 挂在后台时，用**Windows 系统通知**、盖在整个桌面上的**弹幕**，或者 DSH 桌面版任务栏上的
+**未读角标**告诉你：
 
 - **需要你授权** —— 模型要做一个需要你批准的操作，通知常驻后台直到你处理（`scenario="reminder"`）。
 - **等你回答** —— 模型用 `ask_user_question` 向你提问、等你选的时候。
 - **某一轮跑完了** —— 标题按结果分「本轮完成 / 出错 / 已中止 / 被截断」，正文带这一轮回复的最后一段话。
 - **后台任务结束了** —— 背景 job 完成 / 失败 / 被终止，正文带命令、用时和退出码。
+- **任务栏未读角标**（DSH 桌面版）—— 后台有未读提醒时，任务栏按钮叠上数字；回到 DSH 窗口自动清掉。
 
 通知第一行是**会话名**（`dsh-session-title` 给的标题；拿不到时退回工作区文件夹名 + 短 id），
 第二行才是发生了什么，所以几个会话同时跑时不会分不清谁在叫你。
@@ -103,12 +106,36 @@ Windows 的「专注助手 / 勿扰」有一条自动规则——检测到全屏
 
 ### 什么时候不吵你
 
-两种模式共用「怎么打扰」这几项，弹幕模式少了两个不适用的（「通知常驻」和「正文摘字」——弹幕只有一行）：
+两种提醒方式共用「怎么打扰」这几项，弹幕模式少了两个不适用的（「通知常驻」和「正文摘字」——弹幕只有一行）：
 
 - **前台安静**：DSH 窗口在最前面时不弹。弹幕模式同样生效，所以你在 DSH 里干活时不会被自己的弹幕刷屏。
+- **任务栏角标**（DSH 桌面版，默认开）：DSH 在后台收到提醒后，任务栏按钮显示未读数；回到窗口自动清零。
 - **提示音**：弹幕出现时也响一声，关掉就纯视觉。
 - **同一对话框不重复报**：你点了授权之后 10 秒内，同一个会话、同一个工具又来要一次授权，不再提醒第二次。
 - **通知常驻**（仅系统通知）：需要授权的那条留在通知中心，处理完才走。
+
+## 任务栏未读角标（DSH 桌面版）
+
+只要 DSH 窗口不处于前台，任务栏上的 DSH 图标就会叠一个圆形数字角标：1–99 显示数字，
+超过 99 显示 99+。它和系统通知、弹幕是并行的提醒通道——选哪种方式都行，角标另有开关
+（默认开）。在普通浏览器里打开 DSH Web 页面没有 DSH 的任务栏按钮，所以这个开关不显示。
+
+- **清零**：DSH 窗口重新获得焦点；在会话里发出新消息；切换「任务栏角标」为关；插件停用或更新。
+  「前台安静」开着时，你正看着 DSH 收到的提醒不会留下角标；关掉「前台安静」时角标会立即亮。
+- **测试**：点「发一条测试通知/弹幕」也会亮角标。为了让你在正看着窗口时能验收，这次会保持到窗口
+  重新获得焦点——切到别的窗口再切回来即可清除。
+- **实现**：Host 只存未读计数，用 `/dsh-desktop-alert/events` 的 EventSource 推给渲染进程；
+  真正的画图标是 Chromium 的 `navigator.setAppBadge(count)` / `clearAppBadge()`。Electron 在
+  Windows 上把它实现成在自己窗口进程里调用 `ITaskbarList3::SetOverlayIcon`（圆形和数字由
+  Electron 生成）。所以没有新增常驻进程，也没有轮询定时器，空闲时只有一条 SSE 连接；
+  连接断开或 Host 重启时，客户端按 2 s 起、最长 30 s 的退避重连（只在断开期间重试）。
+- **为什么不在 PowerShell 里设置**：Host 是独立的 Node 进程，不是窗口的主进程。在这台
+  Windows 10 22H2（19045）上实测，从 PowerShell/Node 对 DSH 窗口调用 `ITaskbarList3::SetOverlayIcon` 返回
+  `E_FAIL (0x80004005)`；同一个调用对调用者自己的 WinForms 窗口 `S_OK`，对另一个进程的
+  WinForms 窗口同样 `E_FAIL`。因此必须让拥有窗口的 Electron 主进程来画，Badging API 正好走这条路径。
+- **限制**：DSH 窗口隐藏到系统托盘时没有任务栏按钮，自然看不到角标；把窗口恢复出来时之前
+  累计的计数会按「回到窗口」清掉（提醒本身已经由 toast/弹幕发过）。任务栏被全屏应用盖住或自动隐藏
+  时也看不到；计数会保留到下一次回到 DSH。
 
 ## 它怎么做的
 
@@ -119,7 +146,7 @@ Host 插件跑在纯 Node 进程里，拿不到 Electron 的 `Notification`，�
 
 ```
 index.js              Host 入口：apply() 里接线，事件监听、emit、面板路由
-client.js             浏览器半边：侧边栏面板（window.__ModuleLoader__ 挂载）
+client.js             浏览器半边：侧边栏面板 + 任务栏角标的渲染进程 watcher
 lib/config.js         所有可调项、合并顺序（默认 ← 配置文件 ← 行配置）、取值校验
 lib/state.js          磁盘路径、diag.log、JSON 读写
 lib/text.js           会话名、正文摘要、XML 转义
@@ -129,7 +156,7 @@ lib/powershell.js     powershell.exe 的路径
 scripts/toast-worker.ps1   常驻通知进程（stdin 收 base64 JSON）
 scripts/toast-once.ps1     备用一次性进程
 scripts/danmaku.ps1        WPF 弹幕 overlay
-test/                 node --test：配置合并/归一化、面板路由契约
+test/                 node --test：配置合并/归一化、文案、面板路由、SSE 与未读状态
 ```
 
 PowerShell 是**真实的 `.ps1` 文件**，不是拼在 JS 字符串里的。需要知道的东西（日志路径、
@@ -139,7 +166,7 @@ PowerShell 是**真实的 `.ps1` 文件**，不是拼在 JS 字符串里的。�
 ### 开发
 
 ```bash
-npm test          # node --test，17 个用例，跨平台可跑
+npm test          # node --test，32 个用例，跨平台可跑
 npm run check     # node --check 语法
 ```
 
@@ -157,7 +184,8 @@ shown          ← 之后每条都在几十毫秒内
 ```
 
 代价是两个常驻 PowerShell 进程。弹幕那个空闲时会自动把内存还回去（约 20 MB），
-五分钟没消息连进程都退出；通知那个一直很安静（空闲约 1 MB）。不想付这个代价就把插件停掉。
+五分钟没消息连进程都退出；通知 worker 实测工作集约 70–110 MB（本次实测 72.6 MB），
+它没有回收逻辑。不想付这个代价就把插件停掉。任务栏角标不占第三个进程。
 
 几个踩过的坑，写在这儿免得再踩：
 
@@ -171,7 +199,7 @@ shown          ← 之后每条都在几十毫秒内
 左侧栏多一个铃铛图标「提醒」，点开是一整页开关，不用改文件：
 
 - **什么时候响**：需要授权 / 等你回答 / 一轮跑完 / 后台任务 / 子代理，五个按钮，点一下就切。
-- **怎么打扰**：前台安静、提示音、通知常驻，三个开关；下面是正文摘要字数。
+- **怎么打扰**：前台安静、任务栏角标（DSH 桌面版）、提示音、通知常驻；下面是正文摘要字数。
 - **发一条测试通知**：这条**不走「前台安静」**，你正盯着 DSH 也会弹 —— 想确认通不通就点它。
 - **最近一条**：时间、标题、正文，外加投递状态（`已投递` / `前台安静，这条跳过了` / `失败：…`）。
 
@@ -201,6 +229,7 @@ shown          ← 之后每条都在几十毫秒内
   "sound": "default",
   "appId": "electron.app.DeepSeek Harness",
   "skipWhenForeground": true,
+  "taskbar": true,
   "coalesceMs": 1500,
   "announceOnStart": false
 }
@@ -219,6 +248,7 @@ shown          ← 之后每条都在几十毫秒内
 | `sound` | `default` | `default` / `none` |
 | `appId` | `electron.app.DeepSeek Harness` | 通知归属的 AppUserModelID |
 | `skipWhenForeground` | `true` | DSH 窗口在前台时不弹 |
+| `taskbar` | `true` | DSH 桌面版在后台收到提醒时，任务栏按钮显示未读数 |
 | `coalesceMs` | `1500` | 同类通知合并窗口，防并发工具调用刷屏 |
 | `jobMinSeconds` | `20` | 命令跑够多少秒才算「后台任务结束」并提醒；`0` 表示每条都提醒，失败一律提醒 |
 | `announceOnStart` | `false` | 插件激活时发一条「已就绪」自检 |
@@ -259,6 +289,28 @@ dsh plugin install link:/path/to/dsh-desktop-alert
 
 四类提醒都验证过：授权、提问、轮次结束、后台任务各弹过一次真通知；热态延迟约 20 毫秒（后台任务提醒默认关闭）。
 
+**任务栏角标怎么验收**：确认「怎么打扰 → 任务栏角标」是开的，点一次「发一条测试通知 / 弹幕」。DSH
+窗口这时在前台，角标也会亮起并保持；切到别的窗口再切回来，它应该消失。`diag.log` 里对应的
+客户端记录是 `panel client: badge: set 1` 和 `panel client: badge: cleared`。测试通知以外的
+后台提醒同样计数；急着清掉测试留下的角标，也可以切一次窗口，或把「任务栏角标」关一下再开。
+
+### 在 DSH 0.3.0-rc.5 上的本轮实测
+
+环境：Windows 10 22H2（19045）、DSH 桌面版 0.3.0-rc.5、profile `desktop`。工作区版本
+0.4.0 以 `link:` 装进 profile，Host 日志显示 `activate`，客户端重新 `apply` 并出现
+`badge: watcher ready`、`badge: stream open`。
+
+- `node --test`：32/32 通过（约 0.4 s）。
+- 临时探针（验证后已从源码移除）让 Host 产生 `unread=1, hold=true`，渲染进程收到
+  `state unread=1 hold=true taskbar=true skip=true focus=true`，随后 `badge: set 1`；
+  两条 Host 日志的时间戳相隔约 **3 ms**（03:54:40.881 → .884，包含日志 POST 的往返）。
+  重载回 `unread=0` 后，新的 watcher 执行 `clearAppBadge()`，状态归零。
+- 无鉴权的 `GET /dsh-desktop-alert/api` 和 `/dsh-desktop-alert/events` 都返回 **401**。
+- 任务栏角标没有增加进程：插件仍只有 toast worker 和弹幕 worker；通知 worker 实测工作集
+  72.6 MB、私有内存 64.4 MB。
+- **未做视觉截图验收**：桌面 CUA 访问该应用超时，所以没有拿到任务栏截图；验证到的是
+  Electron 的 `navigator.setAppBadge` Promise 成功执行与状态流，像素呈现未人工确认。
+
 ## 排查
 
 `%USERPROFILE%\.dsh\desktop-alert\` 下三个文件：
@@ -276,5 +328,7 @@ dsh plugin install link:/path/to/dsh-desktop-alert
 - 只支持 Windows（非 win32 直接不做事）。
 - 系统「专注助手 / 勿扰」开启时可能静音或不显示。
 - 通知归属沿用 DSH 的 AppUserModelID；想换成自己的应用要看那个应用有没有注册过通知身份。
-- 常驻两个 PowerShell 进程：通知约 1 MB，弹幕空闲约 20 MB（弹幕在屏幕上时约 70–100 MB）。
-  弹幕进程空闲五分钟会自己退出，下次弹幕晚约 1.3 秒。
+- 常驻两个 PowerShell 进程：通知 worker 实测工作集约 70–110 MB（本次 72.6 MB）；弹幕空闲约 20 MB
+  （弹幕在屏幕上时约 70–100 MB）。弹幕进程空闲五分钟会自己退出，下次弹幕晚约 1.3 秒。
+- 任务栏角标只在 DSH 桌面版窗口有任务栏按钮时看得到；隐藏到托盘或任务栏被盖住时没有可见的角标，
+  计数保留到下一次聚焦窗口（然后清零）。

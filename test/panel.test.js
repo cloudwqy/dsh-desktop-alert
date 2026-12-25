@@ -20,21 +20,20 @@ const configFile = path.join(tempHome, 'desktop-alert', 'config.json')
 /** Build the minimal Host context the plugin uses, capturing the web route. */
 function harness() {
   const routes = []
-  const scope = {
-    effect(callback) {
-      const dispose = callback()
-      return typeof dispose === 'function' ? dispose : () => {}
-    },
-  }
   const ctx = {
-    effect: (callback) => scope.effect(callback),
+    // In production this starts the warm PowerShell workers. These tests only
+    // exercise the HTTP contract, so keep the root effect a no-op.
+    effect: () => () => {},
     on() {},
     get() {
       return undefined
     },
     inject(deps, callback) {
       callback({
-        effect: (fn) => scope.effect(fn),
+        effect(fn) {
+          const dispose = fn()
+          return typeof dispose === 'function' ? dispose : () => {}
+        },
         webServer: {
           register(route) {
             routes.push(route)
@@ -79,6 +78,7 @@ test('the module exports what the bundle needs', () => {
 test('the panel route is registered', () => {
   const route = harness()
   assert.equal(route.path, '/dsh-desktop-alert/api')
+  assert.equal(route.auth, 'required')
 })
 
 test('saving one switch writes only that key and keeps defaults out of the file', async () => {

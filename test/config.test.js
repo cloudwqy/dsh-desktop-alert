@@ -14,6 +14,7 @@ test('defaults stay inside the ranges the panel offers', () => {
   assert.match(DEFAULTS.danmakuColor, /^#[0-9A-F]{6}$/)
   assert.match(DEFAULTS.danmakuBorderColor, /^#[0-9A-F]{6}$/)
   assert.equal(Object.keys(DEFAULTS).filter((key) => key.startsWith('danmaku')).length, 10)
+  assert.equal(DEFAULTS.taskbar, true)
 })
 
 test('mergeConfig keeps defaults for keys nothing overrides', () => {
@@ -54,6 +55,12 @@ test('the old boolean colour switch migrates to the mode field', () => {
   const migrated = normalizeConfig({ danmakuRainbow: true })
   assert.equal(migrated.danmakuColorMode, 'random')
   assert.equal('danmakuRainbow' in migrated, false)
+})
+
+test('the taskbar switch is a boolean and keeps its default when missing', () => {
+  assert.equal(mergeConfig({}).taskbar, true)
+  assert.equal(mergeConfig({ taskbar: false }).taskbar, false)
+  assert.equal(normalizeConfig({ taskbar: 'false' }).taskbar, false)
 })
 
 test('random colour mode ignores the fixed colour', () => {

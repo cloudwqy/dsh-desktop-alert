@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { danmakuLine, noticeHeading } from '../lib/notice.js'
+import { sessionLabel } from '../lib/text.js'
 
 test('an ordinary session keeps its title as the heading', () => {
   assert.equal(noticeHeading('日常琐事问答', false), '日常琐事问答')
@@ -37,4 +38,11 @@ test('a subagent line reads as one sentence', () => {
 
 test('a missing action does not leave a dangling separator', () => {
   assert.equal(danmakuLine('会话', undefined, ''), '会话')
+})
+
+test('the title-service fallback uses the workspace folder and short id', () => {
+  assert.equal(
+    sessionLabel({ header: { id: 'session-abcdef0123456789', cwd: 'E:/work/novel' } }),
+    'novel · abcdef01',
+  )
 })

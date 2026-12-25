@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+- **新增任务栏未读角标**（DSH 桌面版）：窗口在后台收到提醒后，任务栏按钮上显示未读数字；
+  回到 DSH 窗口、在会话里发出新消息，或插件停用时清零。数字由 Electron 的 Chromium
+  Badging API 画成窗口 overlay 图标，不新增常驻进程，也不轮询。面板新增「任务栏角标」开关。
+- 未读状态由 Host 通过 `/dsh-desktop-alert/events` 的 SSE 推给渲染进程；只在计数或开关变化时
+  出一条事件，空闲时没有定时器；连接被 HTTP 错误关掉后按 2 s 起、最长 30 s 退避重连。
+  测试通知会强制亮起角标，等窗口重新获得焦点时清除。
+- 修：合并窗口以前按通知种类全局生效，两个会话在 1.5 秒内各完成一轮时会吞掉第二条；
+  现在按「会话 + 种类」分别合并。
+- 修：`lib/text.js` 用了 `path.basename` 却没导入 `node:path`，取不到会话标题时总是退回
+  `DSH`，拿不到工作区文件夹 + 短 id。标题服务的回退现在真的生效。
+- API 与事件流都显式声明 `auth: 'required'`；删掉了对已不存在的
+  `connection.requestRejection` 的兼容调用（DSH 0.3 的 webserver 在进入 handler 前鉴权，
+  GET 仍返回 401 的记录见 README 的验证一节）。
+- 面板的 `<style>`、EventSource、focus/visibility 监听都挂到 `ctx.effect()`，HMR 重载会
+  释放旧连接、移除旧样式；重复 apply 不再叠 `<style>`。
+- 增加 `engines.dsh`（`>=0.3.0-rc.5 <0.4.0`），测试从 24 例增到 32 例。
+
 ## 0.3.1
 
 - **弹幕进程自动回收内存**：WPF 画过一条弹幕后，工作集停在约 90 MB 不回落。现在空闲 3 秒会把
