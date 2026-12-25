@@ -37,13 +37,15 @@
           "windows",
           "notifications",
           "toast",
-          "danmaku"
+          "danmaku",
+          "taskbar",
+          "badge"
         ]
       },
       "versions": [
         {
-          "version": "0.3.1",
-          "publishTimestamp": 1796393926,
+          "version": "0.4.0",
+          "publishTimestamp": 1798180629,
           "source": {
             "type": "npm",
             "registry": "https://registry.npmjs.org/"
@@ -51,8 +53,8 @@
         }
       ],
       "description": {
-        "en": "Windows desktop alerts for DeepSeek Harness: native toasts or a click-through desktop danmaku line when a tool needs approval, the model waits for an answer, or a turn finishes.",
-        "zh": "DSH 挂在后台时的 Windows 桌面提醒：需要授权、等你回答或一轮跑完时，弹出系统通知，或者盖在桌面上、点不到也不挡操作的全屏弹幕。"
+        "en": "Windows desktop alerts for DeepSeek Harness: native toasts, click-through desktop danmaku, or a taskbar unread badge on the DSH desktop window when a tool needs approval, the model waits for an answer, or a turn finishes.",
+        "zh": "DSH 挂在后台时的 Windows 桌面提醒：需要授权、等你回答或一轮跑完时，弹出系统通知或桌面弹幕；DSH 桌面版还会在任务栏按钮上显示未读角标，回到窗口自动清零。"
       }
     }
   ]
